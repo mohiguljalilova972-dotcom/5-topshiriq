@@ -4,5 +4,5 @@ import react from '@vitejs/plugin-react'
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: '/3.topshiriq/', // GitHub Pages uchun repository nomi moslashtirildi
+  base: '/4-topshiriq/', // GitHub Pages uchun yangi repozitoriya nomi
 })

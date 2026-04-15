@@ -7,12 +7,11 @@ function App() {
   const { address, isConnected } = useWeb3ModalAccount()
   const { walletProvider } = useWeb3ModalProvider()
   
-  const [readResult, setReadResult] = useState('Natija bu yerda ko\'rinadi')
-  const [inputValue, setInputValue] = useState('')
-  const [txStatus, setTxStatus] = useState({ type: '', message: '' }) // type: 'pending' | 'success' | 'error'
+  const [totalMinted, setTotalMinted] = useState(0)
+  const [tokenURI, setTokenURI] = useState('')
+  const [txStatus, setTxStatus] = useState({ type: '', message: '' }) 
   const [isLoading, setIsLoading] = useState(false)
 
-  // Xatoliklarni tozalash (avtomatik ravishda taymer bilan)
   useEffect(() => {
     if (txStatus.message) {
       const timer = setTimeout(() => {
@@ -36,35 +35,33 @@ function App() {
     }
   }
 
-  const handleRead = async () => {
-    if (!isConnected) {
-       setTxStatus({ type: 'error', message: "Avval hamyonni ulang!" })
-       return;
-    }
-    
+  const fetchTotalMinted = async () => {
+    if (!isConnected) return;
     try {
-      setReadResult('O\'qilmoqda...')
-      const contract = await getContract(true) // readonly 
-      if (!contract) throw new Error("Kontrakt bilan bog'lanib bo'lmadi")
-
-      // Smart-kontraktdagi 'get' metodini chaqirish
-      const data = await contract.get()
-      setReadResult(`Natija: ${data.toString()}`)
-      
+      const contract = await getContract(true) 
+      if (contract) {
+        const total = await contract.getTotalMinted()
+        setTotalMinted(total.toString())
+      }
     } catch (err) {
-      console.error(err)
-      setReadResult('Xatolik')
-      setTxStatus({ type: 'error', message: err.info?.error?.message || err.message })
+      console.log("Total Minted xatolik (shart emas):", err)
     }
   }
 
-  const handleWrite = async () => {
+  // Sahifa yuklanganda yoki hamyon ulanganda Mint qilinganlar sonini olish
+  useEffect(() => {
+    if (isConnected) {
+      fetchTotalMinted()
+    }
+  }, [isConnected])
+
+  const handleMint = async () => {
     if (!isConnected) {
       setTxStatus({ type: 'error', message: "Avval hamyonni ulang!" });
       return;
     }
-    if (!inputValue) {
-      setTxStatus({ type: 'error', message: "Qiymat kiriting!" })
+    if (!tokenURI) {
+      setTxStatus({ type: 'error', message: "Rasmning Web manzilini (Token URI) kiriting!" })
       return;
     }
 
@@ -72,18 +69,18 @@ function App() {
       setIsLoading(true)
       setTxStatus({ type: 'pending', message: 'Tranzaksiya imzolanishi kutilmoqda...' })
       
-      const contract = await getContract(false) // with signer
+      const contract = await getContract(false)
       
-      // 'set' funksiyasiga qiymat yuborish
-      const tx = await contract.set(inputValue)
+      // NFT Mint qilish (Zarb qilish)
+      const tx = await contract.mintNFT(address, tokenURI)
       
-      setTxStatus({ type: 'pending', message: `Tranzaksiya tasdiqlanishi kutilmoqda... (Hash: ${tx.hash.substring(0, 10)}...)` })
+      setTxStatus({ type: 'pending', message: `Blokcheynga yozilmoqda... (Hash: ${tx.hash.substring(0, 10)}...)` })
       
-      // Blockchainda to'liq blokga yozilishini kutish
       await tx.wait()
       
-      setTxStatus({ type: 'success', message: 'Muvaffaqiyatli! Tranzaksiya blokcheynga yozildi.' })
-      setInputValue('')
+      setTxStatus({ type: 'success', message: 'Muvaffaqiyatli! NFT Kolleksiyangizga qo\'shildi 🎨' })
+      setTokenURI('')
+      fetchTotalMinted() // Qiymatni yangilash
       
     } catch (err) {
       console.error(err)
@@ -94,9 +91,9 @@ function App() {
   }
 
   return (
-    <div className="glass-container">
-      <h1>Web3 React DApp</h1>
-      <p className="subtitle">MetaMask, WalletConnect va Coinbase yordamida (Sepolia Testnet)</p>
+    <div className="glass-container" style={{ maxWidth: '700px' }}>
+      <h1>Mening NFT Galareyam</h1>
+      <p className="subtitle">ERC-721 Tokenlarini yaratish va Web3 orqali saqlash</p>
 
       <div className="card status-card">
         {isConnected ? (
@@ -108,40 +105,35 @@ function App() {
             🔴 Hamyon Ulanmagan
           </div>
         )}
-        
-        {/* Web3Modal (AppKit) tugmasi - O'zi MetaMask, Coinbase va WalletConnect ro'yxatini chiqaradi */}
         <w3m-button />
       </div>
 
       <div className={`card ${!isConnected ? 'hidden' : ''}`}>
-        <h2>Smart Kontrakt Amallari</h2>
+        <h2>🎨 Yangi NFT Zarb Qilish (Mint)</h2>
         
         <div className="action-group">
-          <h3>Ma'lumotni O'qish (View method)</h3>
-          <p className="helper-text">Kontraktdagi 'get()' metodini chaqiradi.</p>
-          <button onClick={handleRead} className="btn secondary-btn">O'qish</button>
-          <div className="result-box">{readResult}</div>
-        </div>
-
-        <div className="action-group">
-          <h3>Ma'lumotni Yozish (Send method)</h3>
-          <p className="helper-text">Kontraktga tranzaksiya yuborish 'set(uint256)'.</p>
+          <p className="helper-text">Rasm linkini kiritib haqiqiy blokcheyn NFT tasvirini yarating.</p>
           
           <input 
-            type="number" 
-            placeholder="Yangi qiymat kiriting..." 
+            type="text" 
+            placeholder="https://example.com/rasmim.png" 
             className="input-field"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            value={tokenURI}
+            onChange={(e) => setTokenURI(e.target.value)}
           />
           
           <button 
-            onClick={handleWrite} 
+            onClick={handleMint} 
             className={`btn primary-btn ${isLoading ? 'loading' : ''}`}
             disabled={isLoading}
           >
-            Tranzaksiya Yuborish
+            Hozir Mint Qilish!
           </button>
+        </div>
+
+        <div className="result-box" style={{ textAlign: 'center', marginTop: '2rem' }}>
+          <h3>Umumiy Yaratilgan NFT lar Soni</h3>
+          <p style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary)' }}>{totalMinted}</p>
         </div>
       </div>
 
